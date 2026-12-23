@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="SplitEase is a simple, private group expense and trip settlement app that runs entirely in your browser.">
+  <title>SplitEase — Simple Group Expense &amp; Trip Settler</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">SE</div>
+      <div>
+        <p class="brand-name">SplitEase</p>
+        <p class="brand-tagline">Simple Group Expense &amp; Trip Settler</p>
+      </div>
+    </div>
+    <p class="header-note">100% local · No account · No tracking</p>
+  </header>
+
+  <main id="main-content" class="page">
+    <section class="intro" aria-labelledby="intro-heading">
+      <h1 id="intro-heading">Split costs fairly. Settle up simply.</h1>
+      <p>Add your trip, log what everyone paid, and let SplitEase work out who owes whom.</p>
+    </section>
+
+    <div class="layout">
+      <div class="column column-inputs">
+        <section class="card" aria-labelledby="members-heading">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">Step 1</p>
+              <h2 id="members-heading">Trip &amp; Members</h2>
+            </div>
+            <span class="pill" id="member-count">0 members</span>
+          </div>
+
+          <div class="field">
+            <label for="trip-title">Trip / Event title <span class="optional">(optional)</span></label>
+            <input type="text" id="trip-title" name="trip-title" maxlength="80" placeholder="e.g. Goa Beach Trip" autocomplete="off">
+          </div>
+
+          <form id="member-form" novalidate>
+            <div class="field">
+              <label for="member-name">Add person</label>
+              <div class="input-row">
+                <input type="text" id="member-name" name="member-name" maxlength="40" placeholder="e.g. Amit" autocomplete="off">
+                <button type="submit" class="btn btn-primary">Add Person</button>
+              </div>
+              <p class="form-message" id="member-message" role="status" aria-live="polite"></p>
+            </div>
+          </form>
+
+          <div class="members-section">
+            <div class="section-label">
+              <span>Members</span>
+              <span class="muted" id="member-count-inline">0</span>
+            </div>
+            <ul class="member-tags" id="member-tags" aria-label="Group members"></ul>
+            <p class="empty-state" id="members-empty" hidden>No members yet. Add the first person above.</p>
+          </div>
+
+          <div class="card-actions">
+            <button type="button" class="btn btn-secondary" id="demo-btn">Load Demo Data</button>
+            <button type="button" class="btn btn-danger-ghost" id="reset-btn">Reset All</button>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="expense-heading">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">Step 2</p>
+              <h2 id="expense-heading">Log an Expense</h2>
+            </div>
+            <span class="pill pill-muted" id="expense-count">0 expenses</span>
+          </div>
+
+          <form id="expense-form" novalidate>
+            <div class="field">
+              <label for="expense-description">Description</label>
+              <input type="text" id="expense-description" name="description" maxlength="120" placeholder="e.g. Hotel stay" autocomplete="off">
+            </div>
+
+            <div class="form-row">
+              <div class="field">
+                <label for="expense-amount">Amount</label>
+                <div class="amount-input">
+                  <span class="currency-symbol" aria-hidden="true">₹</span>
+                  <input type="number" id="expense-amount" name="amount" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00">
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="paid-by">Paid by</label>
+                <select id="paid-by" name="paid-by"></select>
+              </div>
+            </div>
+
+            <fieldset class="field participant-fieldset" id="participant-fieldset">
+              <legend>Split equally among</legend>
+              <div class="participant-grid" id="participant-checkboxes"></div>
+              <p class="form-message" id="expense-message" role="status" aria-live="polite"></p>
+            </fieldset>
+
+            <button type="submit" class="btn btn-primary btn-block" id="add-expense-btn">Add Expense</button>
+            <p class="hint" id="expense-hint">Add at least one member to log an expense.</p>
+          </form>
+        </section>
+      </div>
+
+      <div class="column column-summary">
+        <section class="summary-bar" aria-labelledby="summary-heading">
+          <h2 id="summary-heading" class="sr-only">Summary</h2>
+          <div class="summary-item">
+            <span class="summary-label">Total Group Spend</span>
+            <strong id="total-spend">₹0.00</strong>
+          </div>
+          <div class="summary-divider" aria-hidden="true"></div>
+          <div class="summary-item">
+            <span class="summary-label">Total Expenses</span>
+            <strong id="total-expenses">0</strong>
+          </div>
+          <div class="summary-divider" aria-hidden="true"></div>
+          <div class="summary-item">
+            <span class="summary-label">Members</span>
+            <strong id="summary-members">0</strong>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="balances-heading">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">Live balances</p>
+              <h2 id="balances-heading">Individual Net Balances</h2>
+            </div>
+          </div>
+          <ul class="balance-list" id="balance-list"></ul>
+          <p class="empty-state" id="balances-empty" hidden>Add members to see individual balances.</p>
+        </section>
+
+        <section class="card" aria-labelledby="settlements-heading">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">Settle up</p>
+              <h2 id="settlements-heading">Suggested Settlements</h2>
+            </div>
+            <button type="button" class="btn btn-secondary btn-small" id="copy-summary-btn">Copy WhatsApp Summary</button>
+          </div>
+          <ol class="settlement-list" id="settlement-list"></ol>
+          <div class="empty-state" id="settlement-empty">All balances are settled. No payments needed.</div>
+        </section>
+      </div>
+    </div>
+
+    <section class="card history-card" aria-labelledby="history-heading">
+      <div class="card-heading">
+        <div>
+          <p class="eyebrow">Step 3</p>
+          <h2 id="history-heading">Expense History</h2>
+        </div>
+        <span class="pill pill-muted" id="history-count">0 entries</span>
+      </div>
+      <div id="expense-history" class="expense-history"></div>
+      <p class="empty-state" id="history-empty">No expenses logged yet.</p>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <p>SplitEase keeps your data in this browser only. Use Load Demo Data to explore, or Reset All to start over.</p>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="script.js" defer></script>
+</body>
+</html>
