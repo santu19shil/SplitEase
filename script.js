@@ -336,6 +336,11 @@
       const item = document.createElement("li");
       item.className = "member-tag";
 
+      const avatar = document.createElement("span");
+      avatar.className = "member-avatar";
+      avatar.setAttribute("aria-hidden", "true");
+      avatar.textContent = member.name.charAt(0).toUpperCase();
+
       const name = document.createElement("span");
       name.textContent = member.name;
 
@@ -346,7 +351,7 @@
       remove.dataset.id = member.id;
       remove.setAttribute("aria-label", "Remove " + member.name);
 
-      item.append(name, remove);
+      item.append(avatar, name, remove);
       els.memberTags.append(item);
     });
 
@@ -491,15 +496,29 @@
       const listItem = document.createElement("li");
       listItem.className = "settlement-item";
 
-      const text = document.createElement("span");
-      text.textContent = item.from + " pays " + item.to + " ";
+      const flow = document.createElement("div");
+      flow.className = "settlement-flow";
+
+      const from = document.createElement("span");
+      from.className = "settlement-from";
+      from.textContent = item.from;
+
+      const arrow = document.createElement("span");
+      arrow.className = "settlement-arrow";
+      arrow.setAttribute("aria-hidden", "true");
+      arrow.textContent = "→";
+
+      const to = document.createElement("span");
+      to.className = "settlement-to";
+      to.textContent = item.to;
+
+      flow.append(from, arrow, to);
 
       const amount = document.createElement("span");
       amount.className = "settlement-amount";
       amount.textContent = formatINR(item.amountCents);
 
-      text.append(amount);
-      listItem.append(text);
+      listItem.append(flow, amount);
       els.settlementList.append(listItem);
     });
   }
