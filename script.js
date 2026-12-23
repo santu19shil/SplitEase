@@ -1,3 +1,5 @@
+import { CreateMLCEngine } from "https://esm.run/@mlc-ai/web-llm";
+
 "use strict";
 
 (function () {
@@ -53,10 +55,31 @@
     historyCount: document.getElementById("history-count"),
     expenseHistory: document.getElementById("expense-history"),
     historyEmpty: document.getElementById("history-empty"),
-    toast: document.getElementById("toast")
+    toast: document.getElementById("toast"),
+    chatToggle: document.getElementById("chat-toggle"),
+    chatPanel: document.getElementById("chat-panel"),
+    chatClose: document.getElementById("chat-close"),
+    chatModel: document.getElementById("chat-model"),
+    chatStatus: document.getElementById("chat-status"),
+    chatProgress: document.getElementById("chat-progress"),
+    chatProgressFill: document.getElementById("chat-progress-fill"),
+    chatProgressText: document.getElementById("chat-progress-text"),
+    chatMessages: document.getElementById("chat-messages"),
+    chatLoad: document.getElementById("chat-load"),
+    chatForm: document.getElementById("chat-form"),
+    chatInput: document.getElementById("chat-input"),
+    chatSend: document.getElementById("chat-send"),
+    chatChips: document.querySelectorAll(".chat-chip")
   };
 
   let toastTimer = null;
+
+  const chatState = {
+    engine: null,
+    ready: false,
+    loading: false,
+    history: []
+  };
 
   function createId() {
     if (window.crypto && typeof window.crypto.randomUUID === "function") {
@@ -954,6 +977,189 @@
     }
   }
 
+  function buildChatContext() {
+    const totalCents = state.expenses.reduce(function (sum, expense) {
+      return sum + expense.amountCents;
+    }, 0);
+    const balances = calculateBalances(state.expenses, state.members);
+    const plan = buildSettlementPlan(state.expenses, state.members);
+
+    const lines = [];
+    lines.push("You are SplitEase Local AI, a helpful assistant for a group expense app.");
+    lines.push("Answer concisely and accurately using only the provided trip data.");
+    lines.push("Trip title: " + (state.tripTitle.trim() || "Untitled trip"));
+    lines.push("Members: " + (state.members.length ? state.members.map(function (m) { return m.name; }).join(", ") : "none"));
+    lines.push("Total group spend: " + formatINR(totalCents));
+    lines.push("Expenses:");
+    if (state.expenses.length === 0) {
+      lines.push("- none");
+    } else {
+      state.expenses.forEach(function (expense) {
+        const payer = getMember(expense.paidById);
+        const participants = expense.participantIds.map(getMember).filter(Boolean);
+        lines.push("- " + expense.description + " | " + formatINR(expense.amountCents) + " | paid by " + (payer ? payer.name : "Unknown") + " | included: " + participants.map(function (m) { return m.name; }).join(", "));
+      });
+    }
+    lines.push("Individual net balances (positive means owed money, negative means owes money):");
+    if (state.members.length === 0) {
+      lines.push("- none");
+    } else {
+      state.members.forEach(function (member) {
+        lines.push("- " + member.name + ": " + formatSignedBalance(balances.get(member.id) || 0));
+      });
+    }
+    lines.push("Suggested settlements:");
+    if (plan.length === 0) {
+      lines.push("- none");
+    } else {
+      plan.forEach(function (item) {
+        lines.push("- " + item.from + " pays " + item.to + " " + formatINR(item.amountCents));
+      });
+    }
+    return lines.join("\n");
+  }
+
+  function appendChatMessage(role, text) {
+    const bubble = document.createElement("div");
+    bubble.className = "chat-message chat-message-" + role;
+
+    const label = document.createElement("span");
+    label.className = "chat-message-label";
+    label.textContent = role === "user" ? "You" : "AI";
+
+    const content = document.createElement("p");
+    content.className = "chat-message-text";
+    content.textContent = text;
+
+    bubble.append(label, content);
+    els.chatMessages.append(bubble);
+    els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+    return content;
+  }
+
+  function setChatStatus(message, isError) {
+    els.chatStatus.textContent = message;
+    els.chatStatus.hidden = !message;
+    els.chatStatus.className = "chat-status" + (isError ? " chat-status-error" : "");
+  }
+
+  async function sendChatMessage(text) {
+    const message = String(text || "").trim();
+
+    if (!message) {
+      return;
+    }
+
+    if (!chatState.ready || !chatState.engine) {
+      setChatStatus("Load the local AI model first.", true);
+      return;
+    }
+
+    els.chatInput.value = "";
+    appendChatMessage("user", message);
+    chatState.history.push({ role: "user", content: message });
+
+    const assistantContent = appendChatMessage("assistant", "");
+    els.chatSend.disabled = true;
+    els.chatInput.disabled = true;
+
+    try {
+      const messages = [{ role: "system", content: buildChatContext() }].concat(chatState.history);
+      const stream = await chatState.engine.chat.completions.create({
+        messages: messages,
+        stream: true,
+        temperature: 0.4,
+        max_tokens: 512
+      });
+
+      let reply = "";
+
+      for await (const chunk of stream) {
+        const delta = chunk && chunk.choices && chunk.choices[0] && chunk.choices[0].delta
+          ? chunk.choices[0].delta.content
+          : "";
+
+        if (delta) {
+          reply += delta;
+          assistantContent.textContent = reply;
+          els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+        }
+      }
+
+      chatState.history.push({ role: "assistant", content: reply || "I could not generate a response." });
+      if (!reply) {
+        assistantContent.textContent = "I could not generate a response.";
+      }
+    } catch (error) {
+      assistantContent.textContent = "The local AI hit an error. Please try again.";
+      setChatStatus("AI error: " + (error && error.message ? error.message : "unknown error"), true);
+    } finally {
+      els.chatSend.disabled = false;
+      els.chatInput.disabled = false;
+      els.chatInput.focus();
+    }
+  }
+
+  async function loadChatModel() {
+    if (chatState.loading || chatState.ready) {
+      return;
+    }
+
+    if (!navigator.gpu) {
+      setChatStatus("WebGPU is not supported in this browser. Try Chrome or Edge on a supported device.", true);
+      els.chatLoad.disabled = true;
+      return;
+    }
+
+    chatState.loading = true;
+    els.chatLoad.disabled = true;
+    els.chatProgress.hidden = false;
+    els.chatProgressFill.style.width = "0%";
+    els.chatProgressText.textContent = "Preparing model...";
+    setChatStatus("Downloading and compiling the local model. This may take a moment.", false);
+
+    try {
+      chatState.engine = await CreateMLCEngine(els.chatModel.value, {
+        initProgressCallback: function (report) {
+          const progress = typeof report.progress === "number" ? report.progress : 0;
+          const percent = Math.max(0, Math.min(100, Math.round(progress * 100)));
+          els.chatProgressFill.style.width = percent + "%";
+          els.chatProgressText.textContent = (report.text || "Loading model") + " · " + percent + "%";
+        }
+      });
+
+      chatState.ready = true;
+      els.chatLoad.hidden = true;
+      els.chatProgress.hidden = true;
+      els.chatInput.disabled = false;
+      els.chatSend.disabled = false;
+      setChatStatus("Local AI ready. Your data stays on this device.", false);
+      appendChatMessage("assistant", "Hi! I can summarize your trip, explain balances, or draft a WhatsApp reminder.");
+    } catch (error) {
+      chatState.loading = false;
+      els.chatLoad.disabled = false;
+      els.chatProgress.hidden = true;
+      setChatStatus("Model failed to load: " + (error && error.message ? error.message : "unknown error"), true);
+    }
+  }
+
+  function openChat() {
+    els.chatPanel.hidden = false;
+    els.chatToggle.setAttribute("aria-expanded", "true");
+    els.chatToggle.classList.add("is-open");
+
+    if (!navigator.gpu) {
+      setChatStatus("WebGPU is not supported in this browser. Try Chrome or Edge on a supported device.", true);
+      els.chatLoad.disabled = true;
+    }
+  }
+
+  function closeChat() {
+    els.chatPanel.hidden = true;
+    els.chatToggle.setAttribute("aria-expanded", "false");
+    els.chatToggle.classList.remove("is-open");
+  }
+
   function bindEvents() {
     els.memberForm.addEventListener("submit", function (event) {
       event.preventDefault();
@@ -998,6 +1204,43 @@
     els.resetBtn.addEventListener("click", resetAll);
     els.copySummaryBtn.addEventListener("click", copySummary);
 
+    els.chatToggle.addEventListener("click", function () {
+      if (els.chatPanel.hidden) {
+        openChat();
+      } else {
+        closeChat();
+      }
+    });
+
+    els.chatClose.addEventListener("click", closeChat);
+
+    els.chatLoad.addEventListener("click", loadChatModel);
+
+    els.chatModel.addEventListener("change", function () {
+      if (chatState.engine) {
+        chatState.engine = null;
+        chatState.ready = false;
+        chatState.loading = false;
+        els.chatLoad.hidden = false;
+        els.chatLoad.disabled = false;
+        els.chatInput.disabled = true;
+        els.chatSend.disabled = true;
+        els.chatProgress.hidden = true;
+        setChatStatus("Model changed. Load the new model to continue.", false);
+      }
+    });
+
+    els.chatForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      sendChatMessage(els.chatInput.value);
+    });
+
+    els.chatChips.forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        sendChatMessage(chip.dataset.prompt);
+      });
+    });
+
     window.addEventListener("beforeunload", saveState);
   }
 
@@ -1006,6 +1249,10 @@
     els.tripTitle.value = state.tripTitle;
     bindEvents();
     renderAll();
+
+    els.chatInput.disabled = true;
+    els.chatSend.disabled = true;
+    els.chatLoad.hidden = false;
   }
 
   init();
